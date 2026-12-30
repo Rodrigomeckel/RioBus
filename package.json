@@ -1,0 +1,21 @@
+{
+  "dependencies": {
+    "adm-zip": "^0.7.2",
+    "csv-parse": "^7.0.3",
+    "gtfs-realtime-bindings": "^3.0.0",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^1.96.0",
+    "react-leaflet": "^5.0.0"
+  },
+  "scripts": {
+    "setup": "npm install && npm install --prefix riobus-app",
+    "server": "node server/index.js",
+    "dev": "npm run dev --prefix riobus-app",
+    "build": "npm run build --prefix riobus-app",
+    "start": "node server/index.js",
+    "test": "node --test test/api.test.js test/rumo.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

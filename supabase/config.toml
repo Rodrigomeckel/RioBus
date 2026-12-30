@@ -1,0 +1,2 @@
+[functions.collect-vehicles]
+verify_jwt = false

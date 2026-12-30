@@ -1,0 +1,9 @@
+RIOBUS — MIGRAÇÃO PARA SUPABASE
+
+Leia primeiro: supabase/README-IMPLANTACAO.md
+SQL: supabase/setup.sql
+Edge Function: supabase/functions/collect-vehicles/index.ts
+
+IMPORTANTE: o agendamento do Supabase Cron nesta arquitetura é de 1 minuto. O frontend consulta o banco a cada 5 segundos, mas a coleta de dados ocorre uma vez por minuto.
+
+Não coloque a service-role key em VITE_*, no frontend ou em repositórios. Use-a apenas localmente no script de publicação e no Supabase CLI.
