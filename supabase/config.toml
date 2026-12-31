@@ -1,2 +1,5 @@
-[functions.collect-vehicles]
+project_id = "riobus"
+
+# Função pública: o site não tem login. Só devolve posições, que já são dados abertos.
+[functions.onibus]
 verify_jwt = false

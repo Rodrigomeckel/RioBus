@@ -5,7 +5,7 @@ const http = require("http");
 const { spawn } = require("child_process");
 const GTFS = require("gtfs-realtime-bindings");
 
-const amostra = require("../riobus-data.json").vehicles; // coleta real já salva no projeto
+const amostra = require("./amostra.json").vehicles; // coleta real salva no projeto
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test("atualização, falha, recuperação e duplicatas", async () => {
@@ -28,27 +28,24 @@ test("atualização, falha, recuperação e duplicatas", async () => {
   });
   await new Promise((r) => mock.listen(0, r));
   const base = `http://localhost:${mock.address().port}`;
-  const app = spawn("node", ["server/index.js"], {
+  const app = spawn("node", ["server/local.js"], {
     env: { ...process.env, PORT: "0", POLL_MS: "1000", SPPO_URL: `${base}/SPPO`, BRT_URL: `${base}/BRT` },
   });
   try {
     const porta = await new Promise((r) => app.stdout.on("data", (d) => { const m = /porta (\d+)/.exec(d); if (m) r(m[1]); }));
-    const ler = async () => (await fetch(`http://localhost:${porta}/api/vehicles`)).json();
+    const ler = async (v = "") => (await fetch(`http://localhost:${porta}/api/onibus?v=${v}`)).json();
     await espera(2500);
     const a = await ler();
     for (const f of ["SPPO", "BRT"]) assert.ok(a.sources[f].ok && a.sources[f].count > 0, f);
-    assert.equal(new Set(a.vehicles.map((v) => v.key)).size, a.vehicles.length);
-    assert.ok(a.vehicles.some((v) => v.route_number), "cruzamento com GTFS");
-    console.log("contagens:", a.sources.SPPO.count, a.sources.BRT.count);
+    assert.equal(new Set(a.vehicles.map((v) => `${v[1]}:${v[0]}`)).size, a.vehicles.length);
+    assert.ok(a.vehicles.some((v) => a.linhas[v[2]]), "cruzamento com GTFS");
+    assert.ok(a.destinos.length > 0);
+    assert.equal((await ler(a.versao)).vehicles, undefined, "sem novidade, sem lista");
 
-    const rotas = await (await fetch(`http://localhost:${porta}/api/routes`)).json();
-    const comTracado = a.vehicles.filter((v) => rotas[v.route_id]).length;
-    console.log("rotas:", Object.keys(rotas).length, "veículos com traçado:", comTracado, "de", a.vehicles.length);
-    assert.ok(comTracado > 0);
-
-    desloc = 0.001; modo.BRT = "erro"; await espera(2500);
+    desloc = 0.00025; modo.BRT = "erro"; await espera(2500);
     const b = await ler();
-    assert.notEqual(b.vehicles[0].latitude, a.vehicles[0].latitude);
+    assert.notEqual(b.vehicles[0][4], a.vehicles[0][4]);
+    assert.equal(b.vehicles[0][7], 0, "sentido norte calculado");
     assert.equal(b.sources.BRT.ok, false);
     assert.equal(b.sources.BRT.count, a.sources.BRT.count);
 

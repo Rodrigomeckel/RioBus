@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
-const { orientar, bearing } = require("../server/rumo");
+let orientar, bearing;
+test.before(async () => ({ orientar, bearing } = await import("../supabase/functions/onibus/nucleo.mjs")));
 
 const base = { latitude: -22.9, longitude: -43.3 };
 const M = 1 / 111320; // ~1 m em graus de latitude
