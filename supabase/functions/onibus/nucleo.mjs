@@ -6,6 +6,19 @@ const num = (v) => (v == null ? null : typeof v.toNumber === "function" ? v.toNu
 // Campos opcionais do protobuf: só valem se vieram no feed.
 const opcional = (o, campo) => (Object.prototype.hasOwnProperty.call(o, campo) && Number.isFinite(o[campo]) ? o[campo] : null);
 
+// route_id SPPO: "O0553AAA0A" = linha 553. O feed traz variantes (ex.: "O0553AAE0A")
+// e algumas linhas que não estão no GTFS; nenhum ônibus deve ficar sem linha por isso.
+export function acharLinha(rotas, routeId) {
+  const exata = rotas.get(routeId);
+  if (exata) return exata;
+  const codigo = /^O(\d{4})/.exec(routeId || "");
+  if (!codigo) return null;
+  const principal = rotas.get(`O${codigo[1]}AAA0A`);
+  if (principal) return principal;
+  const numero = String(Number(codigo[1]));
+  return { route_id: routeId, route_short_name: numero, route_long_name: `Linha ${numero}` };
+}
+
 export function normalizar(GTFS, buffer, fonte, { rotas, viagens, destinos }) {
   const feed = GTFS.transit_realtime.FeedMessage.decode(buffer);
   const porId = new Map();
@@ -21,6 +34,7 @@ export function normalizar(GTFS, buffer, fonte, { rotas, viagens, destinos }) {
     let routeId = v.trip?.routeId || null;
     let rota = rotas.get(routeId);
     if (!rota && viagens.has(trip)) { routeId = viagens.get(trip); rota = rotas.get(routeId); }
+    rota ||= acharLinha(rotas, routeId);
     const last = num(v.timestamp) || null;
     const antigo = porId.get(id);
     if (antigo && (antigo.last_update || 0) >= (last || 0)) continue;
