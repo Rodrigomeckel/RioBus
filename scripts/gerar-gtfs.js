@@ -82,3 +82,28 @@ for (const [routeId, shape] of escolhidos) {
   saida[routeId].tracados.push(simplificar(p));
 }
 gravar("app/public/data/rotas.json", saida);
+
+// Pontos de parada de cada linha (os das viagens com o traçado escolhido em cada sentido).
+const viagemDe = new Map(); // trip_id -> route_id
+for (const [routeId, shape] of escolhidos) {
+  const t = trips.find((x) => x.route_id === routeId && x.shape_id === shape);
+  if (t) viagemDe.set(t.trip_id, routeId);
+}
+const paradas = new Map(tabela("stops.txt").map((s) => [s.stop_id, s]));
+const linhasST = texto("stop_times.txt").split("\n"); // grande demais para o csv-parse
+const cabST = linhasST[0].trim().split(",");
+const [iViagem, iParada] = ["trip_id", "stop_id"].map((n) => cabST.indexOf(n));
+const usadas = new Map(), lista = [], porRota = {};
+for (let i = 1; i < linhasST.length; i++) {
+  const v = linhasST[i].split(",", Math.max(iViagem, iParada) + 1);
+  const routeId = viagemDe.get(v[iViagem]);
+  if (!routeId) continue;
+  const p = paradas.get(v[iParada]?.trim());
+  if (!p) continue;
+  if (!usadas.has(p.stop_id)) usadas.set(p.stop_id, lista.push([+(+p.stop_lat).toFixed(5), +(+p.stop_lon).toFixed(5), p.stop_name]) - 1);
+  (porRota[routeId] ||= new Set()).add(usadas.get(p.stop_id));
+}
+gravar("app/public/data/pontos.json", {
+  pontos: lista,
+  rotas: Object.fromEntries(Object.entries(porRota).map(([id, s]) => [id, [...s]])),
+});

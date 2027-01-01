@@ -4,6 +4,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "./App.css";
 import { useVehicles } from "./hooks/useVehicles";
+import PontosLayer from "./components/PontosLayer";
 import Basemap from "./components/Basemap";
 import RouteLayer from "./components/RouteLayer";
 import VehicleLayer from "./components/VehicleLayer";
@@ -39,6 +40,7 @@ export default function App() {
   const claro = eClaro(tema.fundo);
   const setClaro = (c) => setVisual((a) => ({ ...a, mapa: c ? "claro" : "escuro", fundo: null, agua: null, ruas: null }));
   const [verRotas, setVerRotas] = useState(true);
+  const [verPontos, setVerPontos] = useState(true);
   const [linhaSel, setLinhaSel] = useState(null);
   const [busSel, setBusSel] = useState(null);   // key do veículo
   const [ultimoSel, setUltimoSel] = useState(null);
@@ -103,9 +105,10 @@ export default function App() {
     if (!linha && !cartao && ids.length > 8) base = [];
     return {
       ids: verRotas && base.length ? ids.join(",") : "",
+      pontos: verPontos && base.length && ids.length <= 4 ? ids.join(",") : "",
       brt: [...new Set(base.filter((v) => v.source === "BRT").map((v) => v.route_id))].sort().join(","),
     };
-  }, [linha, cartao, termo, filtrados, verRotas]);
+  }, [linha, cartao, termo, filtrados, verRotas, verPontos]);
 
   const enquadrar = useCallback((lista) => {
     if (!map || !lista.length) return;
@@ -222,11 +225,12 @@ export default function App() {
         <Basemap claro={claro} tema={tema} />
         <RouteLayer ids={rotas.ids} brt={rotas.brt} forte={Boolean(linha || cartao)} claro={claro}
           cor={visual.linha} corBrt={visual.linhaBrt} espessura={visual.espessura} />
+        <PontosLayer ids={rotas.pontos} />
         <VehicleLayer vehicles={noMapa} selecionado={busSel} agrupar={!linha} onSelecionar={tocar}
           cor={visual.onibus} corBrt={visual.brt} destaque={visual.destaque} />
       </MapContainer>
 
-      <Controles onAtualizar={atualizar} atualizando={atualizando} claro={claro} setClaro={setClaro} tipo={tipo} setTipo={mudarTipo} verRotas={verRotas} setVerRotas={setVerRotas}
+      <Controles verPontos={verPontos} setVerPontos={setVerPontos} onAtualizar={atualizar} atualizando={atualizando} claro={claro} setClaro={setClaro} tipo={tipo} setTipo={mudarTipo} verRotas={verRotas} setVerRotas={setVerRotas}
         map={map} localizando={localizando}
         onAparencia={() => { setBusSel(null); setPersonalizando((a) => !a); }}
         onLocalizar={() => { centralizar.current = true; localizar(); }} />

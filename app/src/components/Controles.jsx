@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Sun, Moon, SlidersHorizontal, LocateFixed, Palette, Plus, Minus, Check, RefreshCw } from "lucide-react";
 
-export default function Controles({ claro, setClaro, tipo, setTipo, verRotas, setVerRotas, onLocalizar, localizando, map, onAparencia, onAtualizar, atualizando }) {
+export default function Controles({ claro, setClaro, tipo, setTipo, verRotas, setVerRotas, onLocalizar, localizando, map, onAparencia, verPontos, setVerPontos, onAtualizar, atualizando }) {
   const [filtros, setFiltros] = useState(false);
   return (
     <nav className="controles" aria-label="Controles do mapa" onKeyDown={(e) => e.key === "Escape" && setFiltros(false)}>
@@ -41,6 +41,9 @@ export default function Controles({ claro, setClaro, tipo, setTipo, verRotas, se
             <p>Mapa</p>
             <button role="menuitemcheckbox" aria-checked={verRotas} onClick={() => setVerRotas(!verRotas)}>
               Trajetos das linhas<span className={`chave ${verRotas ? "ligada" : ""}`} />
+            </button>
+            <button role="menuitemcheckbox" aria-checked={verPontos} onClick={() => setVerPontos(!verPontos)}>
+              Pontos de ônibus<span className={`chave ${verPontos ? "ligada" : ""}`} />
             </button>
           </div>
         </>
