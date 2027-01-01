@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
-import { Search, X, ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, BusFront } from "lucide-react";
+import { Search, X, ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, BusFront, Clock } from "lucide-react";
 import Marca from "./Marca";
+import Horarios, { useHorarios } from "./Horarios";
 import { useArraste } from "../hooks/useArraste";
 
 const ROTULOS = { carregando: "Carregando", vivo: "Ao vivo", parcial: "Parcial", atrasado: "Desatualizado", offline: "Sem conexão" };
@@ -9,6 +10,7 @@ export const PICO = 176; // altura da folha recolhida no celular (px)
 export const alturaDaFolha = (nivel) =>
   nivel === "pico" ? PICO : nivel === "meio" ? Math.round(window.innerHeight * 0.54) : window.innerHeight - 12;
 
+const semAcento = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const movimento = (v) => (v.moving == null ? "Aguardando leitura" : v.moving ? "Em movimento" : "Parado");
 
 export default function Painel({
@@ -17,6 +19,17 @@ export default function Painel({
 }) {
   const [arraste, setArraste] = useState(null);
   const folha = useRef(null);
+  const [aberto, setAberto] = useState(null); // route_id com os horários abertos
+  const termo = semAcento(busca.trim());
+  const dados = useHorarios(Boolean(termo || linha));
+
+  // Linhas do cadastro sem nenhum ônibus agora: aparecem na busca para consultar os horários.
+  const comOnibus = new Set(linhas.map((l) => l.numero));
+  const semOnibus = !termo || !dados ? [] : Object.entries(dados.linhas)
+    .filter(([, l]) => !comOnibus.has(l.n) && semAcento(`${l.n} ${l.nome}`).includes(termo))
+    .sort(([, a], [, b]) => (semAcento(a.n) !== termo) - (semAcento(b.n) !== termo) || a.n.localeCompare(b.n, "pt-BR", { numeric: true }))
+    .slice(0, 12);
+  const alternar = (id) => setAberto(aberto === id ? null : id);
 
   // Arrasta por qualquer parte. Na lista, só quando ela está no topo (senão é rolagem).
   useArraste(folha, {
@@ -101,6 +114,10 @@ export default function Painel({
               <small>{linha.onibus.length} {linha.onibus.length === 1 ? "veículo" : "veículos"} no mapa</small>
             </div>
           </div>
+          <button className="botao-horarios" aria-expanded={aberto === linha.onibus[0]?.route_id} onClick={() => alternar(linha.onibus[0]?.route_id)}>
+            <Clock size={17} /> Horários da linha
+          </button>
+          {aberto === linha.onibus[0]?.route_id && <Horarios dados={dados} routeId={aberto} />}
           <ul className="grupo">
             {linha.onibus.map((v) => (
               <li key={v.key}>
@@ -130,8 +147,27 @@ export default function Painel({
                 </li>
               ))}
             </ul>
-          ) : (
+          ) : semOnibus.length ? null : (
             <p className="vazio">{status === "carregando" ? "Buscando os ônibus…" : busca ? "Nenhuma linha encontrada. Confira o número ou o destino." : "Pesquise uma linha, um destino ou um veículo para ver os ônibus no mapa."}</p>
+          )}
+          {semOnibus.length > 0 && (
+            <>
+              <p className="sem-onibus-titulo">Sem ônibus com sinal agora. Toque para ver os horários.</p>
+              {semOnibus.map(([id, l]) => (
+                <div key={id}>
+                  <ul className="grupo">
+                    <li>
+                      <button aria-expanded={aberto === id} onClick={() => alternar(id)}>
+                        <span className="selo">{l.n}</span>
+                        <span className="texto"><strong>{l.nome}</strong><small>Ver horários</small></span>
+                        <Clock size={17} className="discreto" />
+                      </button>
+                    </li>
+                  </ul>
+                  {aberto === id && <Horarios dados={dados} routeId={id} />}
+                </div>
+              ))}
+            </>
           )}
         </div>
       )}

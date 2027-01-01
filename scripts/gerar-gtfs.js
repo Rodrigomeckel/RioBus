@@ -117,3 +117,48 @@ for (const [routeId, shape] of grupos) {
   (porRota[routeId] ||= []).push(grupo);
 }
 gravar("app/public/data/paradas.json", { pontos: lista, rotas: porRota });
+
+// Horários de saída dos terminais, por sentido e tipo de dia (U = útil, S = sábado, D = domingo/feriado).
+const frequencias = new Map();
+for (const f of tabela("frequencies.txt")) {
+  (frequencias.get(f.trip_id) || frequencias.set(f.trip_id, []).get(f.trip_id)).push([segundos(f.start_time), segundos(f.end_time), +f.headway_secs]);
+}
+const saidaDe = new Map(); // trip_id -> [sequência, horário, parada] da primeira parada
+const iSaida = cabST.indexOf("departure_time");
+for (let i = 1; i < linhasST.length; i++) {
+  const v = linhasST[i].split(",", Math.max(iViagem, iSeqP, iParada, iSaida) + 1);
+  const atual = saidaDe.get(v[iViagem]);
+  if (v[iViagem] && (!atual || +v[iSeqP] < atual[0])) saidaDe.set(v[iViagem], [+v[iSeqP], segundos(v[iSaida]), v[iParada].trim()]);
+}
+const porSentido = new Map();
+for (const t of trips) {
+  const p = saidaDe.get(t.trip_id), dia = t.service_id[0];
+  if (!p || p[1] == null || !"USD".includes(dia)) continue;
+  const chave = `${t.route_id}|${t.direction_id}`;
+  const s = porSentido.get(chave) || porSentido.set(chave, { terminais: new Map(), dias: {} }).get(chave);
+  const terminal = (paradas.get(p[2])?.stop_name || "Terminal").replace(/^ponto final:\s*/i, "");
+  s.terminais.set(terminal, (s.terminais.get(terminal) || 0) + 1);
+  const horas = (s.dias[dia] ||= new Set());
+  const janelas = frequencias.get(t.trip_id);
+  const somar = (seg) => horas.add(Math.round(seg / 60) % 1440);
+  if (janelas) for (const [a, b, h] of janelas) for (let x = a; x < b; x += h) somar(x);
+  else somar(p[1]);
+}
+// Períodos em que há saídas; mais de 2 h sem nenhuma separa um período do outro.
+function periodos(conjunto) {
+  const h = [...conjunto].sort((a, b) => a - b);
+  const inicios = h.map((x, i) => i).filter((i) => (h[i] - h[(i + h.length - 1) % h.length] + 1440) % 1440 > 120 || h.length === 1);
+  if (!inicios.length) return [[0, 1440]]; // o dia todo
+  return inicios.map((i, n) => [h[i], h[(inicios[(n + 1) % inicios.length] + h.length - 1) % h.length]]);
+}
+const linhasHorario = {};
+for (const [chave, s] of porSentido) {
+  const routeId = chave.split("|")[0], r = rotas.get(routeId);
+  (linhasHorario[routeId] ||= { n: r.route_short_name, nome: r.route_long_name, s: [] }).s.push({
+    de: [...s.terminais].sort((a, b) => b[1] - a[1])[0][0],
+    d: Object.fromEntries(Object.entries(s.dias).map(([d, c]) => [d, periodos(c)])),
+  });
+}
+// Datas em que vale a tabela de domingo.
+const feriados = tabela("calendar_dates.txt").filter((x) => x.service_id.startsWith("D") && x.exception_type === "1").map((x) => x.date);
+gravar("app/public/data/horarios.json", { feriados, linhas: linhasHorario });
