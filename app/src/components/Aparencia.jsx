@@ -4,14 +4,14 @@ import { usePuxarParaFechar } from "../hooks/useArraste";
 import { CORES, MAPAS, PADRAO, eClaro, temaDoMapa } from "../map/aparencia";
 import "./Aparencia.css";
 
-function Cores({ titulo, valor, original, onMudar }) {
+function Cores({ titulo, valor, original, amostra, onMudar }) {
   const propria = valor && !CORES.includes(valor) && valor !== original;
   return (
     <div className="linha-cor">
       <h3>{titulo}</h3>
       <div className="amostras">
         {original !== undefined && (
-          <button className={`amostra ${original ? "" : "original"}`} style={original ? { background: original } : undefined}
+          <button className={`amostra ${original ? "" : "original"}`} style={original || amostra ? { background: original || amostra } : undefined}
             aria-label="Cor original" aria-pressed={valor === original} onClick={() => onMudar(original)}>
             {valor === original && <Check size={15} />}
           </button>
@@ -70,8 +70,8 @@ export default function Aparencia({ valor, onMudar, onFechar }) {
           ))}
         </div>
 
-        <Cores titulo="Cor dos ônibus" valor={valor.onibus} original={null} onMudar={(c) => mudar({ onibus: c })} />
-        <Cores titulo="Cor do BRT" valor={valor.brt} original={null} onMudar={(c) => mudar({ brt: c })} />
+        <Cores titulo="Cor dos ônibus" valor={valor.onibus} original={null} amostra="#1f74e8" onMudar={(c) => mudar({ onibus: c })} />
+        <Cores titulo="Cor do BRT" valor={valor.brt} original={null} amostra="#f4730c" onMudar={(c) => mudar({ brt: c })} />
         <Cores titulo="Linha dos ônibus" valor={valor.linha} original={PADRAO.linha} onMudar={(c) => mudar({ linha: c })} />
         <Cores titulo="Linha do BRT" valor={valor.linhaBrt} original={PADRAO.linhaBrt} onMudar={(c) => mudar({ linhaBrt: c })} />
 
