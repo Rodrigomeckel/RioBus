@@ -1,0 +1,17 @@
+{
+  "name": "RioBus: ônibus em tempo real",
+  "short_name": "RioBus",
+  "description": "Ônibus e BRT do Rio em tempo real no mapa.",
+  "lang": "pt-BR",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#111826",
+  "theme_color": "#111826",
+  "icons": [
+    { "src": "icones/icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icones/icone-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icones/icone-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,10 @@
+.instalar{position:fixed;z-index:1300;left:50%;transform:translateX(-50%);bottom:calc(34px + env(safe-area-inset-bottom,0px));width:min(430px,calc(100% - 24px));display:flex;align-items:center;gap:11px;padding:11px 10px 11px 12px;border-radius:20px;background:rgba(27,34,49,.97);color:#f5f6f8;border:1px solid rgba(255,255,255,.12);box-shadow:0 12px 40px rgba(0,0,0,.4)}
+.instalar .marca{width:40px;height:40px;flex:none}
+.instalar .texto{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.instalar strong{font-size:14.5px}
+.instalar small{font-size:12.5px;line-height:1.35;color:#aab3c5}
+.instalar small svg{vertical-align:-2px}
+.instalar button{flex:none;display:flex;align-items:center;justify-content:center;gap:6px}
+.instalar .baixar{height:36px;padding:0 14px;border-radius:12px;background:#0a84ff;color:#fff;font-weight:600;font-size:13.5px}
+.instalar .fechar{width:30px;height:30px;border-radius:50%;color:#aab3c5}
+@media(max-width:700px){.instalar{bottom:auto;top:calc(12px + env(safe-area-inset-top,0px))}}
