@@ -7,6 +7,9 @@ import { atualizar, estadoVazio, montarResposta, prepararGTFS, URLS } from "./nu
 const VALIDADE = Number(Deno.env.get("VALIDADE_MS") || 10000); // idade máxima antes de consultar de novo
 const ESPERA = 6000;   // quanto o pedido espera pela atualização antes de devolver o que já tem
 const TRAVA = 60000;   // impede duas atualizações ao mesmo tempo
+const VALIDADE_BOTAO = 3000;  // botão "atualizar": só reaproveita leitura quase instantânea
+const ESPERA_BOTAO = 20000;   // e espera a consulta nova terminar
+let emAndamento: Promise<void> | null = null;
 const gtfs = prepararGTFS(dadosGTFS as never);
 const urls = { SPPO: Deno.env.get("SPPO_URL") || URLS.SPPO, BRT: Deno.env.get("BRT_URL") || URLS.BRT };
 
@@ -83,17 +86,25 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
   if (req.method !== "GET") return new Response("Método não permitido", { status: 405, headers: CORS });
   try {
+    const parametros = new URL(req.url).searchParams;
+    const forcar = parametros.get("agora") === "1";
     let atual = await ler();
-    if (Date.now() - Date.parse(atual.marca) >= VALIDADE) {
-      const tarefa = renovar(atual).catch((e) => console.error(e.message));
+    if (Date.now() - Date.parse(atual.marca) >= (forcar ? VALIDADE_BOTAO : VALIDADE)) {
+      const marcaAntes = atual.marca, fim = Date.now() + (forcar ? ESPERA_BOTAO : ESPERA);
+      const tarefa = emAndamento ||= renovar(atual).catch((e) => console.error(e.message)).finally(() => (emAndamento = null));
       // @ts-ignore: existe no Supabase; deixa a atualização terminar depois da resposta.
       globalThis.EdgeRuntime?.waitUntil(tarefa);
       let prazo;
-      await Promise.race([tarefa, new Promise((r) => (prazo = setTimeout(r, ESPERA)))]);
+      await Promise.race([tarefa, new Promise((r) => (prazo = setTimeout(r, fim - Date.now())))]);
       clearTimeout(prazo);
       atual = copia || atual;
+      // Outra cópia da função já estava consultando: no botão, espera o resultado dela.
+      while (forcar && atual.marca === marcaAntes && Date.now() < fim) {
+        await new Promise((r) => setTimeout(r, 1000));
+        atual = await ler();
+      }
     }
-    const corpo = JSON.stringify(montarResposta(atual.estado, new URL(req.url).searchParams.get("v")));
+    const corpo = JSON.stringify(montarResposta(atual.estado, parametros.get("v")));
     const headers: Record<string, string> = { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store", Vary: "Accept-Encoding" };
     if (!/gzip/.test(req.headers.get("accept-encoding") || "")) return new Response(corpo, { headers });
     headers["Content-Encoding"] = "gzip";

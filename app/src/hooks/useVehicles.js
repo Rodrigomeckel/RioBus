@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // URL da Edge Function. Vazio = servidor local (npm run server), pelo proxy do Vite.
 const API = import.meta.env.VITE_API_URL || "/api/onibus";
@@ -22,29 +22,45 @@ export function useVehicles() {
   const [dados, setDados] = useState(null);
   const [erro, setErro] = useState("");
   const [agora, setAgora] = useState(() => Date.now());
+  const [atualizando, setAtualizando] = useState(false);
+  const forcar = useRef(() => {});
 
   useEffect(() => {
-    let ativo = true, timer, versao = "";
+    let ativo = true, timer, versao = "", pedido = null, manual = false;
     async function buscar() {
       if (document.hidden) { timer = setTimeout(buscar, 1000); return; } // aba escondida não consome
+      const meu = (pedido = new AbortController()), botao = manual;
+      const limite = setTimeout(() => meu.abort(new Error("O servidor demorou para responder")), botao ? 30000 : 10000);
       try {
-        const r = await fetch(`${API}?v=${versao}`, { signal: AbortSignal.timeout(10000) });
+        const r = await fetch(`${API}?v=${versao}${botao ? "&agora=1" : ""}`, { signal: meu.signal });
         if (!r.ok) throw new Error(`Servidor respondeu HTTP ${r.status}`);
         const json = await r.json();
         if (!json.sources || (!Array.isArray(json.vehicles) && String(json.versao) !== String(versao))) throw new Error("Resposta inválida do servidor");
-        if (!ativo) return;
+        if (!ativo || meu !== pedido) return;
         versao = json.versao;
         const lista = json.vehicles && expandir(json);
         setDados((antes) => ({ ...json, vehicles: lista || antes.vehicles, recebidoEm: Date.now() }));
         setErro("");
       } catch (e) {
-        if (ativo) setErro(e.message);
+        if (ativo && meu === pedido) setErro(e.message);
+      } finally {
+        clearTimeout(limite);
       }
-      if (ativo) timer = setTimeout(buscar, INTERVALO);
+      if (!ativo || meu !== pedido) return; // um clique no botão substituiu este pedido
+      if (botao) { manual = false; setAtualizando(false); }
+      timer = setTimeout(buscar, INTERVALO);
     }
+    forcar.current = () => {
+      if (manual) return; // já está atualizando
+      manual = true;
+      setAtualizando(true);
+      clearTimeout(timer);
+      pedido?.abort();
+      buscar();
+    };
     buscar();
     const relogio = setInterval(() => setAgora(Date.now()), 5000);
-    return () => { ativo = false; clearTimeout(timer); clearInterval(relogio); };
+    return () => { ativo = false; pedido?.abort(); clearTimeout(timer); clearInterval(relogio); };
   }, []);
 
   // Idades calculadas pelo relógio do servidor (imune a relógio local errado).
@@ -68,5 +84,7 @@ export function useVehicles() {
   else if (atrasadas.length === fontes.length) status = "atrasado";
   else if (atrasadas.length || falhas.length) status = "parcial";
 
-  return { idade, vehicles, status, erro, ultima, problemas: [...new Set([...atrasadas, ...falhas])], serverNow };
+  const atualizar = () => forcar.current();
+
+  return { atualizar, atualizando, idade, vehicles, status, erro, ultima, problemas: [...new Set([...atrasadas, ...falhas])], serverNow };
 }

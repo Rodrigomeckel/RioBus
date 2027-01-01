@@ -47,7 +47,7 @@ export default function App() {
   const [erroLocal, setErroLocal] = useState("");
   const [localizando, setLocalizando] = useState(false);
   const movel = useMovel();
-  const { idade, vehicles, status, erro, problemas, serverNow } = useVehicles();
+  const { atualizar, atualizando, idade, vehicles, status, erro, problemas, serverNow } = useVehicles();
   const termo = semAcento(useDeferredValue(busca).trim());
 
   useEffect(() => {
@@ -226,7 +226,7 @@ export default function App() {
           cor={visual.onibus} corBrt={visual.brt} destaque={visual.destaque} />
       </MapContainer>
 
-      <Controles claro={claro} setClaro={setClaro} tipo={tipo} setTipo={mudarTipo} verRotas={verRotas} setVerRotas={setVerRotas}
+      <Controles onAtualizar={atualizar} atualizando={atualizando} claro={claro} setClaro={setClaro} tipo={tipo} setTipo={mudarTipo} verRotas={verRotas} setVerRotas={setVerRotas}
         map={map} localizando={localizando}
         onAparencia={() => { setBusSel(null); setPersonalizando((a) => !a); }}
         onLocalizar={() => { centralizar.current = true; localizar(); }} />

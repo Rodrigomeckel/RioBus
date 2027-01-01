@@ -67,6 +67,8 @@ h1{font-size:22px;line-height:1.15;font-weight:700;letter-spacing:-.022em}
 .capsula button:hover{background:var(--campo)}
 .capsula button.ativo{color:var(--azul)}
 .pulsando svg{animation:pulso-icone 1s infinite}
+.girando svg{animation:girar .8s linear infinite}
+@keyframes girar{to{transform:rotate(360deg)}}
 .fundo-menu{position:fixed;inset:0}
 .menu{position:absolute;right:56px;top:46px;width:238px;border-radius:18px;padding:6px;transform-origin:top right;animation:abrir-menu .28s var(--mola)}
 .menu p{font-size:12px;color:var(--fraco);padding:8px 10px 4px}

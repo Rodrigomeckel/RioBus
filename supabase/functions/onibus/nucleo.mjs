@@ -172,7 +172,7 @@ function porNumero(rotas) {
   return mapa;
 }
 
-export function normalizarAPI(linhas, fonte, indice, agora = Date.now()) {
+export function normalizarAPI(linhas, fonte, indice, agora = Date.now(), modo = "SPPO") {
   const saida = [];
   for (const o of linhas) {
     const id = String(o?.id_veiculo ?? "").trim();
@@ -182,8 +182,10 @@ export function normalizarAPI(linhas, fonte, indice, agora = Date.now()) {
     if (!(latitude >= -23.5 && latitude <= -22.5 && longitude >= -44.5 && longitude <= -42.5)) continue;
     const idade = agora / 1000 - last;
     if (idade > IDADE_MAXIMA_S || idade < -120) continue;
-    if (String(o.modo || "").toLowerCase() === "brt") continue; // o BRT tem feed próprio
-    const servico = String(o.servico ?? "").trim().toUpperCase();
+    const brt = String(o.modo || "").toLowerCase() === "brt";
+    if (brt !== (modo === "BRT")) continue;
+    let servico = String(o.servico ?? "").trim().toUpperCase();
+    if (brt) servico = servico.replace(/^0+(?=\d)/, ""); // no BRT, "010" é a linha 10
     const temLinha = /^[A-Z]{0,5}\d{1,4}[A-Z]?$/.test(servico) && !/^0+$/.test(servico);
     if (!temLinha) continue; // garagem ou sem serviço: não aparece em nenhuma linha
     const rota = indice.get(servico);
@@ -192,7 +194,7 @@ export function normalizarAPI(linhas, fonte, indice, agora = Date.now()) {
       api_bearing: rumo > 0 && rumo <= 360 ? rumo % 360 : null,
       api_speed: vel >= 0 ? vel / 3.6 : null,
       destino: null,
-      key: `SPPO:${id}`, vehicle_id: id, source: "SPPO", trip_id: o.trip_id || null,
+      key: `${modo}:${id}`, vehicle_id: id, source: modo, trip_id: o.trip_id || null,
       route_id: rota?.route_id || `N-${servico}`,
       route_number: rota?.route_short_name || servico,
       route_name: rota?.route_long_name || `Linha ${servico}`,
@@ -202,18 +204,23 @@ export function normalizarAPI(linhas, fonte, indice, agora = Date.now()) {
   return saida;
 }
 
-// Um registro por ônibus: quem tem linha ganha de quem não tem; depois, o mais novo.
+// Um registro por ônibus. A linha vale a da primeira lista que a informa (o feed oficial
+// vem primeiro, para a API não mudar o ônibus de linha); a posição é a mais nova.
+const DA_LINHA = ["route_id", "route_number", "route_name", "matched_route", "trip_id", "destino"];
+
 export function juntar(...listas) {
   const porId = new Map();
   for (const v of listas.flat()) {
     const a = porId.get(v.vehicle_id);
-    if (!a || v.matched_route > a.matched_route
-      || (v.matched_route === a.matched_route && (v.last_update || 0) > (a.last_update || 0))) porId.set(v.vehicle_id, v);
+    if (!a) { porId.set(v.vehicle_id, v); continue; }
+    const posicao = (v.last_update || 0) > (a.last_update || 0) ? v : a;
+    const linha = a.matched_route || !v.matched_route ? a : v;
+    porId.set(v.vehicle_id, { ...posicao, ...Object.fromEntries(DA_LINHA.map((c) => [c, linha[c]])) });
   }
   return [...porId.values()];
 }
 
-async function consultarAPI(nome, api, indice, timeout) {
+async function consultarAPI(api, timeout) {
   const agora = Date.now();
   const url = new URL(api.url);
   url.searchParams.set(api.de, new Date(agora - JANELA_MS).toISOString());
@@ -234,9 +241,7 @@ async function consultarAPI(nome, api, indice, timeout) {
     cursor = (!Array.isArray(corpo) && corpo.next_cursor) || null;
     paginas++;
   } while (cursor && !vistos.has(cursor) && paginas < MAX_PAGINAS);
-  const vehicles = normalizarAPI(linhas, nome, indice);
-  // diag: resumo para conferir o que cada fonte está entregando.
-  return { vehicles, diag: { ok: true, registros: linhas.length, validos: vehicles.length, paginas, sobrou: Boolean(cursor), campos, amostra } };
+  return { linhas, resumo: { ok: true, registros: linhas.length, paginas, sobrou: Boolean(cursor), campos, amostra } };
 }
 
 // gtfs.json -> mapas usados por normalizar().
@@ -264,6 +269,11 @@ export async function atualizar(anterior, { GTFS, gtfs, urls = URLS, apis = APIS
   const indice = porNumero(gtfs.rotas);
   const fontes = {};
   let mudou = false;
+  const respostas = Object.entries(apis).map(([nome, api]) => {
+    const resposta = consultarAPI(api, timeoutApi);
+    resposta.catch(() => {}); // o erro é tratado em cada fonte
+    return [nome, resposta];
+  });
   await Promise.all(FONTES.map(async (fonte) => {
     const antes = anterior.fontes[fonte];
     const diag = {};
@@ -285,8 +295,13 @@ export async function atualizar(anterior, { GTFS, gtfs, urls = URLS, apis = APIS
       if (!dados.vehicles.length) throw new Error("feed sem veículos válidos");
       return { vehicles: dados.vehicles, diag: { ok: true, validos: dados.vehicles.length, feedTime: dados.feedTime } };
     })];
-    if (fonte === "SPPO") {
-      for (const [nome, api] of Object.entries(apis)) consultas.push(tentar(nome, () => consultarAPI(nome, api, indice, timeoutApi)));
+    for (const [nome, resposta] of respostas) {
+      consultas.push(tentar(nome, async () => {
+        const { linhas, resumo } = await resposta;
+        const vehicles = normalizarAPI(linhas, nome, indice, Date.now(), fonte);
+        // diag: resumo para conferir o que cada fonte está entregando.
+        return { vehicles, diag: { ...resumo, validos: vehicles.length } };
+      }));
     }
     const listas = await Promise.all(consultas);
     const boas = listas.filter((l) => l?.length);
@@ -296,7 +311,7 @@ export async function atualizar(anterior, { GTFS, gtfs, urls = URLS, apis = APIS
     }
     // Mantém por alguns minutos quem sumiu de uma leitura para outra (respostas parciais).
     const limite = Date.now() / 1000 - IDADE_MAXIMA_S;
-    const recentes = fonte !== "SPPO" ? [] : antes.vehicles.filter((v) => v.last_update >= limite)
+    const recentes = antes.vehicles.filter((v) => v.last_update >= limite)
       .map((v) => ({ ...v, api_bearing: null, api_speed: v.speed_kmh == null ? null : v.speed_kmh / 3.6 }));
     const vehicles = orientar(memoria, juntar(...boas, recentes));
     if (assinatura(vehicles) !== assinatura(antes.vehicles)) mudou = true;

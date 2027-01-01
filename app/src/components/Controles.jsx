@@ -1,10 +1,15 @@
 import { useState } from "react";
-import { Sun, Moon, SlidersHorizontal, LocateFixed, Palette, Plus, Minus, Check } from "lucide-react";
+import { Sun, Moon, SlidersHorizontal, LocateFixed, Palette, Plus, Minus, Check, RefreshCw } from "lucide-react";
 
-export default function Controles({ claro, setClaro, tipo, setTipo, verRotas, setVerRotas, onLocalizar, localizando, map, onAparencia }) {
+export default function Controles({ claro, setClaro, tipo, setTipo, verRotas, setVerRotas, onLocalizar, localizando, map, onAparencia, onAtualizar, atualizando }) {
   const [filtros, setFiltros] = useState(false);
   return (
     <nav className="controles" aria-label="Controles do mapa" onKeyDown={(e) => e.key === "Escape" && setFiltros(false)}>
+      <div className="capsula vidro">
+        <button aria-label={atualizando ? "Atualizando posições" : "Atualizar posições"} title="Atualizar agora" aria-busy={atualizando} className={atualizando ? "girando" : ""} onClick={onAtualizar}>
+          <RefreshCw size={20} />
+        </button>
+      </div>
       <div className="capsula vidro">
         <button aria-label={claro ? "Usar tema escuro" : "Usar tema claro"} title="Alternar tema" onClick={() => setClaro(!claro)}>
           {claro ? <Moon size={20} /> : <Sun size={20} />}
