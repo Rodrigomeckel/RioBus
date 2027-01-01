@@ -83,27 +83,37 @@ for (const [routeId, shape] of escolhidos) {
 }
 gravar("app/public/data/rotas.json", saida);
 
-// Pontos de parada de cada linha (os das viagens com o traçado escolhido em cada sentido).
-const viagemDe = new Map(); // trip_id -> route_id
-for (const [routeId, shape] of escolhidos) {
-  const t = trips.find((x) => x.route_id === routeId && x.shape_id === shape);
-  if (t) viagemDe.set(t.trip_id, routeId);
-}
-const paradas = new Map(tabela("stops.txt").map((s) => [s.stop_id, s]));
+// Pontos de parada de cada linha, em ordem, um grupo por traçado (mesma ordem de rotas.json).
+// "t" = segundos desde o início da viagem (usado na previsão de chegada).
 const linhasST = texto("stop_times.txt").split("\n"); // grande demais para o csv-parse
 const cabST = linhasST[0].trim().split(",");
-const [iViagem, iParada] = ["trip_id", "stop_id"].map((n) => cabST.indexOf(n));
-const usadas = new Map(), lista = [], porRota = {};
+const [iViagem, iSeqP, iParada, iHora] = ["trip_id", "stop_sequence", "stop_id", "arrival_time"].map((n) => cabST.indexOf(n));
+const ultimoCampo = Math.max(iViagem, iSeqP, iParada, iHora) + 1;
+const segundos = (h) => { const [a, b, c] = String(h).split(":").map(Number); return Number.isFinite(c) ? a * 3600 + b * 60 + c : null; };
+const grupos = escolhidos.filter(([, shape]) => pontos.get(shape).length >= 2);
+const candidatas = new Map(); // trip_id -> paradas, só das viagens com os traçados escolhidos
+const chaves = new Set(grupos.map(([r, s]) => `${r}|${s}`));
+for (const t of trips) if (chaves.has(`${t.route_id}|${t.shape_id}`)) candidatas.set(t.trip_id, []);
 for (let i = 1; i < linhasST.length; i++) {
-  const v = linhasST[i].split(",", Math.max(iViagem, iParada) + 1);
-  const routeId = viagemDe.get(v[iViagem]);
-  if (!routeId) continue;
-  const p = paradas.get(v[iParada]?.trim());
-  if (!p) continue;
-  if (!usadas.has(p.stop_id)) usadas.set(p.stop_id, lista.push([+(+p.stop_lat).toFixed(5), +(+p.stop_lon).toFixed(5), p.stop_name]) - 1);
-  (porRota[routeId] ||= new Set()).add(usadas.get(p.stop_id));
+  const v = linhasST[i].split(",", ultimoCampo);
+  candidatas.get(v[iViagem])?.push([+v[iSeqP], v[iParada].trim(), segundos(v[iHora])]);
 }
-gravar("app/public/data/pontos.json", {
-  pontos: lista,
-  rotas: Object.fromEntries(Object.entries(porRota).map(([id, s]) => [id, [...s]])),
-});
+const paradas = new Map(tabela("stops.txt").map((s) => [s.stop_id, s]));
+const usadas = new Map(), lista = [], porRota = {};
+for (const [routeId, shape] of grupos) {
+  // Das viagens com esse traçado, a de duração mediana (nem a da madrugada, nem a do pico).
+  const viagens = trips.filter((t) => t.route_id === routeId && t.shape_id === shape)
+    .map((t) => candidatas.get(t.trip_id).sort((a, b) => a[0] - b[0])).filter((p) => p.length > 1)
+    .sort((a, b) => (a.at(-1)[2] - a[0][2]) - (b.at(-1)[2] - b[0][2]));
+  const grupo = { p: [], t: [] };
+  const viagem = viagens[viagens.length >> 1] || [];
+  for (const [, stopId, hora] of viagem) {
+    const parada = paradas.get(stopId);
+    if (!parada) continue;
+    if (!usadas.has(stopId)) usadas.set(stopId, lista.push([+(+parada.stop_lat).toFixed(5), +(+parada.stop_lon).toFixed(5), parada.stop_name]) - 1);
+    grupo.p.push(usadas.get(stopId));
+    grupo.t.push(hora == null || viagem[0][2] == null ? null : hora - viagem[0][2]);
+  }
+  (porRota[routeId] ||= []).push(grupo);
+}
+gravar("app/public/data/paradas.json", { pontos: lista, rotas: porRota });

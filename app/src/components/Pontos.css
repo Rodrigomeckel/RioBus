@@ -1,4 +1,8 @@
 .ponto-placa{background:none;border:0}
 .ponto-placa svg{display:block;width:100%;height:100%;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
 .ponto-nome .leaflet-popup-content-wrapper{border-radius:12px}
-.ponto-nome .leaflet-popup-content{margin:8px 12px;font:600 13px/1.3 system-ui,sans-serif}
+.ponto-nome .leaflet-popup-content{margin:10px 14px;font:500 13px/1.35 system-ui,sans-serif}
+.ponto-titulo{font-weight:700}
+.ponto-sentido{margin-top:8px;font-size:12px;opacity:.7}
+.ponto-tempo{font-size:19px;font-weight:700}
+.ponto-detalhe,.ponto-vazio{font-size:12px;opacity:.7}

@@ -245,7 +245,7 @@ export default function App() {
         <Basemap claro={claro} tema={tema} />
         <RouteLayer ids={rotas.ids} brt={rotas.brt} forte={Boolean(linha || cartao)} claro={claro}
           cor={visual.linha} corBrt={visual.linhaBrt} espessura={visual.espessura} />
-        <PontosLayer ids={rotas.pontos} />
+        <PontosLayer ids={rotas.pontos} onibus={vehicles} agora={serverNow} />
         <VehicleLayer vehicles={noMapa} selecionado={busSel} agrupar={!linha} onSelecionar={tocar}
           cor={visual.onibus} corBrt={visual.brt} destaque={visual.destaque} />
       </MapContainer>
