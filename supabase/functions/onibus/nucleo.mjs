@@ -141,6 +141,104 @@ export const URLS = {
   BRT: `${BASE}/brt/vehicle-positions`,
 };
 
+// ---- API de GPS em JSON: completa os ônibus que faltam no GTFS-realtime ----
+// "its" = API GPS 2.0 da SMTR, que junta vários fornecedores.
+export const APIS = {
+  its: { url: "https://its.mobilidade.rio/v1/geolocalizacao/veiculos", de: "datetime_inicio", ate: "datetime_fim" },
+};
+const JANELA_MS = 3 * 60000;   // período pedido às APIs
+const IDADE_MAXIMA_S = 300;    // posição mais velha que isso sai do mapa
+const MAX_PAGINAS = 10;
+const TRES_HORAS = 3 * 3600000;
+
+const numero = (v) => (v == null || v === "" ? NaN : Number(String(v).replace(",", ".")));
+
+// Aceita ISO 8601 ou epoch. A Conecta escreve horário de Brasília com "Z" no fim.
+export function instante(valor, agora, fonte) {
+  if (valor == null || valor === "") return null;
+  let ms = /^\d+$/.test(String(valor)) ? Number(valor) : Date.parse(valor);
+  if (!Number.isFinite(ms)) return null;
+  if (ms < 1e11) ms *= 1000;
+  if (fonte === "conecta" && ms + TRES_HORAS <= agora + 60000) ms += TRES_HORAS;
+  return Math.floor(ms / 1000);
+}
+
+// Número da linha -> rota do GTFS (a principal, "AAA0A", tem preferência).
+function porNumero(rotas) {
+  const mapa = new Map();
+  for (const r of rotas.values()) {
+    if (!mapa.has(r.route_short_name) || r.route_id.endsWith("AAA0A")) mapa.set(r.route_short_name, r);
+  }
+  return mapa;
+}
+
+export function normalizarAPI(linhas, fonte, indice, agora = Date.now()) {
+  const saida = [];
+  for (const o of linhas) {
+    const id = String(o?.id_veiculo ?? "").trim();
+    const latitude = numero(o?.latitude), longitude = numero(o?.longitude);
+    const last = instante(o?.datetime, agora, fonte);
+    if (!id || !last) continue;
+    if (!(latitude >= -23.5 && latitude <= -22.5 && longitude >= -44.5 && longitude <= -42.5)) continue;
+    const idade = agora / 1000 - last;
+    if (idade > IDADE_MAXIMA_S || idade < -120) continue;
+    if (String(o.modo || "").toLowerCase() === "brt") continue; // o BRT tem feed próprio
+    const servico = String(o.servico ?? "").trim().toUpperCase();
+    const temLinha = /^[A-Z]{0,5}\d{1,4}[A-Z]?$/.test(servico) && !/^0+$/.test(servico);
+    if (!temLinha) continue; // garagem ou sem serviço: não aparece em nenhuma linha
+    const rota = indice.get(servico);
+    const rumo = numero(o.direcao), vel = numero(o.velocidade);
+    saida.push({
+      api_bearing: rumo > 0 && rumo <= 360 ? rumo % 360 : null,
+      api_speed: vel >= 0 ? vel / 3.6 : null,
+      destino: null,
+      key: `SPPO:${id}`, vehicle_id: id, source: "SPPO", trip_id: o.trip_id || null,
+      route_id: rota?.route_id || `N-${servico}`,
+      route_number: rota?.route_short_name || servico,
+      route_name: rota?.route_long_name || `Linha ${servico}`,
+      matched_route: true, latitude, longitude, last_update: last,
+    });
+  }
+  return saida;
+}
+
+// Um registro por ônibus: quem tem linha ganha de quem não tem; depois, o mais novo.
+export function juntar(...listas) {
+  const porId = new Map();
+  for (const v of listas.flat()) {
+    const a = porId.get(v.vehicle_id);
+    if (!a || v.matched_route > a.matched_route
+      || (v.matched_route === a.matched_route && (v.last_update || 0) > (a.last_update || 0))) porId.set(v.vehicle_id, v);
+  }
+  return [...porId.values()];
+}
+
+async function consultarAPI(nome, api, indice, timeout) {
+  const agora = Date.now();
+  const url = new URL(api.url);
+  url.searchParams.set(api.de, new Date(agora - JANELA_MS).toISOString());
+  url.searchParams.set(api.ate, new Date(agora).toISOString());
+  const linhas = [], vistos = new Set();
+  let paginas = 0, cursor = null, campos = null, amostra = null;
+  do {
+    if (cursor) url.searchParams.set("cursor", cursor);
+    const r = await fetch(url, { signal: AbortSignal.timeout(timeout), headers: { Accept: "application/json", "User-Agent": "RioBus/1.0" } });
+    if (!r.ok) throw new Error(`HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    const corpo = await r.json();
+    const dados = Array.isArray(corpo) ? corpo : corpo?.data;
+    if (!Array.isArray(dados)) throw new Error(`formato inesperado: ${JSON.stringify(corpo).slice(0, 200)}`);
+    campos ||= Array.isArray(corpo) ? null : Object.keys(corpo);
+    amostra ||= dados[0] || null;
+    for (const d of dados) linhas.push(d);
+    vistos.add(cursor);
+    cursor = (!Array.isArray(corpo) && corpo.next_cursor) || null;
+    paginas++;
+  } while (cursor && !vistos.has(cursor) && paginas < MAX_PAGINAS);
+  const vehicles = normalizarAPI(linhas, nome, indice);
+  // diag: resumo para conferir o que cada fonte está entregando.
+  return { vehicles, diag: { ok: true, registros: linhas.length, validos: vehicles.length, paginas, sobrou: Boolean(cursor), campos, amostra } };
+}
+
 // gtfs.json -> mapas usados por normalizar().
 export function prepararGTFS({ rotas, destinos, viagens }) {
   const r = new Map(Object.entries(rotas).map(([id, [num, nome]]) =>
@@ -160,25 +258,50 @@ export const estadoVazio = () => ({
 const assinatura = (lista) => lista.map((v) =>
   [v.key, v.route_id, v.latitude, v.longitude, v.last_update, v.heading, v.moving, v.speed_kmh].join()).join(";");
 
-// Consulta os dois feeds e devolve o novo estado. Uma fonte com falha mantém os últimos dados.
-export async function atualizar(anterior, { GTFS, gtfs, urls = URLS, timeout = 45000 }) {
+// Consulta as fontes e devolve o novo estado. Uma fonte com falha mantém os últimos dados.
+export async function atualizar(anterior, { GTFS, gtfs, urls = URLS, apis = APIS, timeout = 45000, timeoutApi = 20000 }) {
   const memoria = new Map(anterior.memoria);
+  const indice = porNumero(gtfs.rotas);
   const fontes = {};
   let mudou = false;
   await Promise.all(FONTES.map(async (fonte) => {
     const antes = anterior.fontes[fonte];
-    try {
+    const diag = {};
+    const tentar = async (nome, consulta) => {
+      try {
+        const { vehicles, diag: d } = await consulta();
+        diag[nome] = d;
+        return vehicles;
+      } catch (e) {
+        console.error(`[${fonte}/${nome}] ${e.message}`);
+        diag[nome] = { ok: false, erro: e.message };
+        return null;
+      }
+    };
+    const consultas = [tentar("gtfs", async () => {
       const r = await fetch(urls[fonte], { signal: AbortSignal.timeout(timeout), headers: { "User-Agent": "RioBus/1.0" } });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const dados = normalizar(GTFS, new Uint8Array(await r.arrayBuffer()), fonte, gtfs);
       if (!dados.vehicles.length) throw new Error("feed sem veículos válidos");
-      dados.vehicles = orientar(memoria, dados.vehicles);
-      if (assinatura(dados.vehicles) !== assinatura(antes.vehicles)) mudou = true;
-      fontes[fonte] = { ...dados, ok: true, lastSuccess: Date.now(), error: null };
-    } catch (e) {
-      console.error(`[${fonte}] ${e.message}`);
-      fontes[fonte] = { ...antes, ok: false, error: e.message };
+      return { vehicles: dados.vehicles, diag: { ok: true, validos: dados.vehicles.length, feedTime: dados.feedTime } };
+    })];
+    if (fonte === "SPPO") {
+      for (const [nome, api] of Object.entries(apis)) consultas.push(tentar(nome, () => consultarAPI(nome, api, indice, timeoutApi)));
     }
+    const listas = await Promise.all(consultas);
+    const boas = listas.filter((l) => l?.length);
+    if (!boas.length) {
+      fontes[fonte] = { ...antes, ok: false, error: diag.gtfs.erro || "nenhuma fonte respondeu", diag };
+      return;
+    }
+    // Mantém por alguns minutos quem sumiu de uma leitura para outra (respostas parciais).
+    const limite = Date.now() / 1000 - IDADE_MAXIMA_S;
+    const recentes = fonte !== "SPPO" ? [] : antes.vehicles.filter((v) => v.last_update >= limite)
+      .map((v) => ({ ...v, api_bearing: null, api_speed: v.speed_kmh == null ? null : v.speed_kmh / 3.6 }));
+    const vehicles = orientar(memoria, juntar(...boas, recentes));
+    if (assinatura(vehicles) !== assinatura(antes.vehicles)) mudou = true;
+    const feedTime = diag.gtfs.feedTime || null;
+    fontes[fonte] = { vehicles, feedTime, ok: true, lastSuccess: Date.now(), error: null, diag };
   }));
   limpar(memoria);
   const ordenadas = Object.fromEntries(FONTES.map((f) => [f, fontes[f]])); // não depende de quem respondeu primeiro
@@ -189,7 +312,7 @@ export async function atualizar(anterior, { GTFS, gtfs, urls = URLS, timeout = 4
 // A ordem dos campos é a mesma lida em app/src/hooks/useVehicles.js.
 export function montarResposta(estado, versaoConhecida) {
   const sources = {};
-  for (const [f, { vehicles, ...s }] of Object.entries(estado.fontes)) sources[f] = { ...s, count: vehicles.length };
+  for (const [f, { vehicles, diag, ...s }] of Object.entries(estado.fontes)) sources[f] = { ...s, count: vehicles.length };
   const corpo = { serverTime: Date.now(), versao: estado.versao, sources };
   if (String(versaoConhecida) === String(estado.versao)) return corpo; // sem novidade, sem lista
   const linhas = {}, destinos = [], indice = new Map();

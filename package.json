@@ -7,7 +7,7 @@
     "dev": "npm run dev --prefix app",
     "build": "npm run build --prefix app",
     "gtfs": "node scripts/gerar-gtfs.js",
-    "test": "node --test test/api.test.js test/rumo.test.js"
+    "test": "node --test test/api.test.js test/rumo.test.js test/fontes.test.js"
   },
   "dependencies": {
     "adm-zip": "^0.7.2",

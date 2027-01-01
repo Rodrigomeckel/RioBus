@@ -31,7 +31,7 @@ const nucleoURL = pathToFileURL(path.resolve(__dirname, "../supabase/functions/o
   });
 
   async function ciclo() {
-    estado = await atualizar(estado, { GTFS, gtfs, urls });
+    estado = await atualizar(estado, { GTFS, gtfs, urls, apis: env.SPPO_URL ? {} : undefined }); // com feed simulado, sem APIs reais
     setTimeout(ciclo, Number(env.POLL_MS || 10000));
   }
   server.listen(Number(env.PORT ?? 3001), () => {
