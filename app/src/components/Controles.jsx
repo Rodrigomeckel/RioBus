@@ -1,13 +1,16 @@
 import { useState } from "react";
-import { Sun, Moon, SlidersHorizontal, LocateFixed, Plus, Minus, Check } from "lucide-react";
+import { Sun, Moon, SlidersHorizontal, LocateFixed, Palette, Plus, Minus, Check } from "lucide-react";
 
-export default function Controles({ claro, setClaro, tipo, setTipo, verRotas, setVerRotas, onLocalizar, localizando, map }) {
+export default function Controles({ claro, setClaro, tipo, setTipo, verRotas, setVerRotas, onLocalizar, localizando, map, onAparencia }) {
   const [filtros, setFiltros] = useState(false);
   return (
     <nav className="controles" aria-label="Controles do mapa" onKeyDown={(e) => e.key === "Escape" && setFiltros(false)}>
       <div className="capsula vidro">
         <button aria-label={claro ? "Usar tema escuro" : "Usar tema claro"} title="Alternar tema" onClick={() => setClaro(!claro)}>
           {claro ? <Moon size={20} /> : <Sun size={20} />}
+        </button>
+        <button aria-label="Aparência" title="Cores e temas" onClick={onAparencia}>
+          <Palette size={20} />
         </button>
         <button aria-label="Filtros" title="Filtros" aria-expanded={filtros} className={filtros || tipo !== "todos" || !verRotas ? "ativo" : ""} onClick={() => setFiltros(!filtros)}>
           <SlidersHorizontal size={20} />

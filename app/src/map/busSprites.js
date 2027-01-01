@@ -24,29 +24,62 @@ export function comprimento(zoom) {
   return ESCALA.at(-1)[1];
 }
 
-// Carrega cada atlas e cria versões reduzidas (evita serrilhado com o mapa afastado).
+// Pinta só a lataria (pixels claros e opacos); vidros, rodas e sombra ficam como estão.
+function pintar(img, cor) {
+  const c = document.createElement("canvas");
+  c.width = img.width;
+  c.height = img.height;
+  const cx = c.getContext("2d", { willReadFrequently: true });
+  cx.drawImage(img, 0, 0);
+  const dados = cx.getImageData(0, 0, c.width, c.height), p = dados.data;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16));
+  for (let i = 0; i < p.length; i += 4) {
+    if (p[i + 3] < 200) continue;
+    const luz = p[i] * 0.299 + p[i + 1] * 0.587 + p[i + 2] * 0.114;
+    const f = Math.min(1, Math.max(0, (luz - 95) / 55));
+    if (!f) continue;
+    const k = luz / 205;
+    p[i] += (Math.min(255, r * k) - p[i]) * f;
+    p[i + 1] += (Math.min(255, g * k) - p[i + 1]) * f;
+    p[i + 2] += (Math.min(255, b * k) - p[i + 2]) * f;
+  }
+  cx.putImageData(dados, 0, 0);
+  return c;
+}
+
+// Versões reduzidas (evita serrilhado com o mapa afastado).
+function reduzir(img, quadro) {
+  const niveis = [{ img, quadro }];
+  for (let q = quadro / 2; q >= 32; q /= 2) {
+    const c = document.createElement("canvas");
+    c.width = q * COLUNAS;
+    c.height = q * (QUADROS / COLUNAS);
+    const cx = c.getContext("2d");
+    cx.imageSmoothingQuality = "high";
+    cx.drawImage(niveis.at(-1).img, 0, 0, c.width, c.height);
+    niveis.push({ img: c, quadro: q });
+  }
+  return niveis;
+}
+
+// Carrega cada atlas. colorir() troca a cor (null = original).
 export function carregarAtlas(aoCarregar) {
-  const atlas = {};
+  const atlas = {}, originais = {}, cores = {};
+  const montar = (tipo) => {
+    const img = originais[tipo];
+    if (!img) return;
+    atlas[tipo] = reduzir(cores[tipo] ? pintar(img, cores[tipo]) : img, MODELOS[tipo].quadro);
+    aoCarregar();
+  };
   for (const [tipo, m] of Object.entries(MODELOS)) {
     const img = new Image();
-    img.onload = () => {
-      const niveis = [{ img, quadro: m.quadro }];
-      for (let q = m.quadro / 2; q >= 32; q /= 2) {
-        const c = document.createElement("canvas");
-        const ant = niveis.at(-1).img;
-        c.width = q * COLUNAS;
-        c.height = q * (QUADROS / COLUNAS);
-        const cx = c.getContext("2d");
-        cx.imageSmoothingQuality = "high";
-        cx.drawImage(ant, 0, 0, c.width, c.height);
-        niveis.push({ img: c, quadro: q });
-      }
-      atlas[tipo] = niveis;
-      aoCarregar();
-    };
+    img.onload = () => { originais[tipo] = img; montar(tipo); };
     img.src = m.url;
   }
-  return atlas;
+  const colorir = (novas) => {
+    for (const tipo in MODELOS) if ((cores[tipo] || null) !== (novas[tipo] || null)) { cores[tipo] = novas[tipo]; montar(tipo); }
+  };
+  return { atlas, colorir };
 }
 
 // Ângulo na tela de um rumo geográfico visto pela câmera inclinada dos sprites.

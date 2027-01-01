@@ -10,11 +10,10 @@ const temWebGL = () => {
 };
 const ESRI = (t) => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${t}_Gray_Base/MapServer/tile/{z}/{y}/{x}`;
 
-export default function Basemap({ claro }) {
+export default function Basemap({ claro, tema }) {
   const map = useMap();
   const gl = useRef(null);
   const [reserva, setReserva] = useState(() => !temWebGL());
-  const tema = claro ? "claro" : "escuro";
   const temaInicial = useRef(tema);
 
   // Mapa vetorial (preferido). O plugin é carregado sob demanda.

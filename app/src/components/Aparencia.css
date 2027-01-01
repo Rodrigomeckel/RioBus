@@ -1,0 +1,29 @@
+.aparencia{position:absolute;z-index:1200;right:calc(14px + var(--sr));bottom:calc(14px + var(--sb));top:calc(14px + var(--st));width:360px;display:flex;flex-direction:column;border-radius:26px;overflow:hidden;animation:subir .4s var(--mola)}
+.aparencia header{display:flex;align-items:center;gap:8px;padding:14px 16px 8px;flex:none}
+.aparencia h2{flex:1;font-size:19px;letter-spacing:-.02em}
+.aparencia .corpo{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 16px calc(20px + var(--sb))}
+.aparencia h3{font-size:12.5px;font-weight:600;color:var(--fraco);margin:16px 0 9px}
+.temas{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.temas button{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px}
+.temas svg{width:100%;aspect-ratio:60/44;border-radius:12px;box-shadow:0 0 0 1px var(--borda)}
+.temas button[aria-pressed=true] svg{box-shadow:0 0 0 2.5px var(--azul)}
+.proprias{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:11px}
+.proprias label{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:12px;background:var(--grupo);font-size:13px;cursor:pointer}
+.proprias input{width:28px;height:28px;border:0;padding:0;background:none;border-radius:8px;cursor:pointer}
+.proprias input::-webkit-color-swatch-wrapper{padding:0}
+.proprias input::-webkit-color-swatch{border:1px solid var(--borda);border-radius:8px}
+.amostras{display:flex;flex-wrap:wrap;gap:9px}
+.amostra{position:relative;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#fff;box-shadow:inset 0 0 0 1px rgba(128,128,128,.35);cursor:pointer;flex:none}
+.amostra svg{filter:drop-shadow(0 0 2px rgba(0,0,0,.6))}
+.amostra[aria-pressed=true],.amostra.marcada{outline:2.5px solid var(--texto);outline-offset:2px}
+.amostra.original{background:linear-gradient(135deg,#fff 45%,#aeb9cc 55%,#3a4566)}
+.amostra.livre{background:var(--campo)}
+.amostra.livre input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.opcoes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.opcoes button{height:38px;border-radius:12px;background:var(--grupo);font-size:14px;font-weight:550}
+.opcoes button[aria-pressed=true]{background:var(--azul);color:#fff}
+@media(max-width:700px){
+  .aparencia{left:0;right:0;bottom:0;top:auto;width:auto;height:58%;border-radius:26px 26px 0 0;border-width:1px 0 0}
+  .aparencia .alca{margin:8px auto 0}
+  .aparencia header{padding-top:8px}
+}

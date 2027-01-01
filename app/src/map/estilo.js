@@ -16,8 +16,7 @@ export const TEMAS = {
 const largura = (...p) => ["interpolate", ["exponential", 1.6], ["zoom"], ...p];
 const classe = (...c) => ["match", ["get", "class"], c, true, false];
 
-export function estilo(nome) {
-  const c = TEMAS[nome];
+export function estilo(c) {
   const via = (id, filtro, cor, w, minzoom, extra = {}) => ({
     id, type: "line", source: "osm", "source-layer": "transportation", minzoom, filter: filtro,
     layout: { "line-cap": "round", "line-join": "round" },

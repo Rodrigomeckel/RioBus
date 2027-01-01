@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { usePuxarParaFechar } from "../hooks/useArraste";
 import { X, Navigation, Route } from "lucide-react";
 
 const CARDEAIS = ["Norte", "Nordeste", "Leste", "Sudeste", "Sul", "Sudoeste", "Oeste", "Noroeste"];
@@ -10,6 +11,8 @@ function haQuanto(seg) {
 }
 
 export default function CartaoOnibus({ v, serverNow, noFeed, linhaAberta, onFechar, onLinha }) {
+  const folha = useRef(null);
+  usePuxarParaFechar(folha, window.matchMedia("(max-width: 700px)").matches, onFechar);
   // Relógio de 1 s ancorado no horário do servidor.
   const [relogio, setRelogio] = useState({ base: serverNow, desde: serverNow, passou: 0 });
   if (relogio.base !== serverNow) setRelogio({ ...relogio, base: serverNow, passou: 0 });
@@ -28,7 +31,7 @@ export default function CartaoOnibus({ v, serverNow, noFeed, linhaAberta, onFech
   const brt = v.source === "BRT";
 
   return (
-    <section className="cartao vidro" aria-label={`Ônibus ${v.vehicle_id}`} key={v.key}>
+    <section ref={folha} className="cartao vidro" aria-label={`Ônibus ${v.vehicle_id}`} key={v.key}>
       <div className="alca" />
       <header>
         <span className={`selo grande ${brt ? "brt" : ""}`}>{v.route_number || "?"}</span>

@@ -17,7 +17,8 @@ function criarCamada(map, aoSelecionar) {
   const ctx = canvas.getContext("2d");
   const itens = new Map();
   let desenhados = [], selecionado = null, frame = 0, ancora, zoomDesenho, declutter = true, ultimoQuadro = 0;
-  const atlas = carregarAtlas(() => agendar());
+  const { atlas, colorir } = carregarAtlas(() => agendar());
+  let cores = { destaque: "#0a84ff" };
 
   function agendar() { if (!frame) frame = requestAnimationFrame(desenhar); }
 
@@ -90,7 +91,7 @@ function criarCamada(map, aoSelecionar) {
     for (const item of pontos) {
       ctx.beginPath();
       ctx.arc(item.x, item.y, 1.9, 0, Math.PI * 2);
-      ctx.fillStyle = tipoDe(item.v) === "BRT" ? "#ff9a3d" : "#c9d3e3";
+      ctx.fillStyle = tipoDe(item.v) === "BRT" ? cores.BRT || "#ff9a3d" : cores.SPPO || "#c9d3e3";
       ctx.globalAlpha = 0.5;
       ctx.fill();
     }
@@ -103,10 +104,10 @@ function criarCamada(map, aoSelecionar) {
         const r = comp * (tipo === "BRT" ? 0.86 : 0.64);
         ctx.beginPath();
         ctx.arc(item.x, item.y, r, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(10,132,255,.2)";
+        ctx.fillStyle = `${cores.destaque}33`;
         ctx.fill();
         ctx.lineWidth = 2.5;
-        ctx.strokeStyle = "#0a84ff";
+        ctx.strokeStyle = cores.destaque;
         ctx.stroke();
       }
       // Sem rumo conhecido: posição padrão, levemente apagado.
@@ -173,6 +174,7 @@ function criarCamada(map, aoSelecionar) {
       agendar();
     },
     selecionar(key) { selecionado = key; agendar(); },
+    colorir(novas) { cores = novas; colorir(novas); agendar(); },
     remover() {
       cancelAnimationFrame(frame);
       map.off("move", arrastando).off("zoom viewreset resize zoomend moveend", redesenhar).off("zoomanim", animarZoom)
@@ -182,7 +184,7 @@ function criarCamada(map, aoSelecionar) {
   };
 }
 
-export default function VehicleLayer({ vehicles, selecionado, agrupar, onSelecionar }) {
+export default function VehicleLayer({ vehicles, selecionado, agrupar, onSelecionar, cor, corBrt, destaque }) {
   const map = useMap();
   const camada = useRef(null);
   const aoSelecionar = useRef(onSelecionar);
@@ -192,6 +194,7 @@ export default function VehicleLayer({ vehicles, selecionado, agrupar, onSelecio
     return () => { camada.current.remover(); camada.current = null; };
   }, [map]);
   useEffect(() => { camada.current?.atualizar(vehicles, agrupar); }, [vehicles, agrupar, map]);
+  useEffect(() => { camada.current?.colorir({ SPPO: cor, BRT: corBrt, destaque }); }, [cor, corBrt, destaque, map]);
   useEffect(() => { camada.current?.selecionar(selecionado); }, [selecionado, map]);
   return null;
 }

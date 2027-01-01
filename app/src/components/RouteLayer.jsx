@@ -2,10 +2,9 @@ import { useEffect, useState } from "react";
 import { useMap } from "react-leaflet";
 import L from "leaflet";
 
-const COR = { SPPO: "#3d9bff", BRT: "#ff8a24" };
 
 // ids / brt: textos com os route_id a desenhar (brt = os que são do BRT).
-export default function RouteLayer({ ids, brt, forte, claro }) {
+export default function RouteLayer({ ids, brt, forte, claro, cor, corBrt, espessura }) {
   const map = useMap();
   const [rotas, setRotas] = useState(null);
 
@@ -34,12 +33,12 @@ export default function RouteLayer({ ids, brt, forte, claro }) {
         for (const p of rotas[id].tracados)
           L.polyline(p, {
             renderer, interactive: false, className: "rota", lineCap: "round", lineJoin: "round", smoothFactor: 1.2,
-            color: casca ? (claro ? "#ffffff" : "#08101d") : COR[eBrt.has(id) ? "BRT" : "SPPO"],
-            weight: casca ? (forte ? 8 : 6) : (forte ? 4 : 3),
+            color: casca ? (claro ? "#ffffff" : "#08101d") : (eBrt.has(id) ? corBrt : cor),
+            weight: (forte ? 4 : 3) * espessura + (casca ? (forte ? 4 : 3) : 0),
             opacity: casca ? 0.9 : (forte ? 1 : 0.8),
           }).addTo(grupo);
     return () => { grupo.remove(); renderer.remove(); };
-  }, [map, rotas, ids, brt, forte, claro]);
+  }, [map, rotas, ids, brt, forte, claro, cor, corBrt, espessura]);
 
   return null;
 }

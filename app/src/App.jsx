@@ -10,12 +10,13 @@ import VehicleLayer from "./components/VehicleLayer";
 import Painel, { alturaDaFolha } from "./components/Painel";
 import Controles from "./components/Controles";
 import CartaoOnibus from "./components/CartaoOnibus";
+import Aparencia from "./components/Aparencia";
+import { eClaro, lerAparencia, temaDoMapa } from "./map/aparencia";
 
 const semAcento = (s) => String(s).normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 const chaveLinha = (v) => `${v.source}:${v.route_number || "?"}`;
 // Região metropolitana coberta pelos feeds (a mesma do servidor).
 const AREA_RIO = L.latLngBounds([-23.5, -44.5], [-22.5, -42.5]);
-const ler = (k, padrao) => { try { return localStorage.getItem(k) ?? padrao; } catch { return padrao; } };
 
 function useMovel() {
   const consulta = "(max-width: 700px)";
@@ -32,7 +33,11 @@ export default function App() {
   const [map, setMap] = useState(null);
   const [busca, setBusca] = useState("");
   const [tipo, setTipo] = useState("todos");
-  const [claro, setClaro] = useState(() => ler("riobus-tema", "escuro") === "claro");
+  const [visual, setVisual] = useState(lerAparencia);
+  const [personalizando, setPersonalizando] = useState(false);
+  const tema = useMemo(() => temaDoMapa(visual), [visual.mapa, visual.fundo, visual.agua, visual.ruas]); // eslint-disable-line react-hooks/exhaustive-deps
+  const claro = eClaro(tema.fundo);
+  const setClaro = (c) => setVisual((a) => ({ ...a, mapa: c ? "claro" : "escuro", fundo: null, agua: null, ruas: null }));
   const [verRotas, setVerRotas] = useState(true);
   const [linhaSel, setLinhaSel] = useState(null);
   const [busSel, setBusSel] = useState(null);   // key do veículo
@@ -46,9 +51,9 @@ export default function App() {
   const termo = semAcento(useDeferredValue(busca).trim());
 
   useEffect(() => {
-    try { localStorage.setItem("riobus-tema", claro ? "claro" : "escuro"); } catch { /* sem armazenamento */ }
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", claro ? "#eeeef1" : "#111826");
-  }, [claro]);
+    try { localStorage.setItem("riobus-aparencia", JSON.stringify(visual)); } catch { /* sem armazenamento */ }
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", tema.fundo);
+  }, [visual, tema]);
 
   const contagem = useMemo(() => {
     const brt = vehicles?.filter((v) => v.source === "BRT").length || 0;
@@ -210,20 +215,24 @@ export default function App() {
       : status === "parcial" ? `Falha ou atraso na fonte: ${problemas.join(", ")}.` : "");
 
   return (
-    <div className={`app ${claro ? "claro" : ""} ${movel && nivel === "cheio" && !cartao ? "folha-cheia" : ""}`}>
+    <div className={`app ${claro ? "claro" : ""} ${movel && nivel === "cheio" && !cartao ? "folha-cheia" : ""}`}
+      style={{ "--azul": visual.destaque, "--fundo-mapa": tema.fundo, "--selo": visual.linha, "--selo-brt": visual.linhaBrt }}>
       <MapContainer ref={setMap} center={[-22.9068, -43.3]} zoom={12} minZoom={9} maxZoom={18} className="map" zoomControl={false} attributionControl={false}>
         <AttributionControl position={movel ? "topleft" : "bottomright"} prefix={false} />
-        <Basemap claro={claro} />
-        <RouteLayer ids={rotas.ids} brt={rotas.brt} forte={Boolean(linha || cartao)} claro={claro} />
-        <VehicleLayer vehicles={noMapa} selecionado={busSel} agrupar={!linha} onSelecionar={tocar} />
+        <Basemap claro={claro} tema={tema} />
+        <RouteLayer ids={rotas.ids} brt={rotas.brt} forte={Boolean(linha || cartao)} claro={claro}
+          cor={visual.linha} corBrt={visual.linhaBrt} espessura={visual.espessura} />
+        <VehicleLayer vehicles={noMapa} selecionado={busSel} agrupar={!linha} onSelecionar={tocar}
+          cor={visual.onibus} corBrt={visual.brt} destaque={visual.destaque} />
       </MapContainer>
 
       <Controles claro={claro} setClaro={setClaro} tipo={tipo} setTipo={mudarTipo} verRotas={verRotas} setVerRotas={setVerRotas}
         map={map} localizando={localizando}
+        onAparencia={() => { setBusSel(null); setPersonalizando((a) => !a); }}
         onLocalizar={() => { centralizar.current = true; localizar(); }} />
 
       <Painel
-        movel={movel} oculto={movel && Boolean(cartao)} nivel={nivel} setNivel={setNivel}
+        movel={movel} oculto={movel && Boolean(cartao || personalizando)} nivel={nivel} setNivel={setNivel}
         recolhido={recolhido} setRecolhido={setRecolhido}
         status={status} idade={idade} aviso={aviso}
         busca={busca} setBusca={(t) => { setBusca(t); setLinhaSel(null); setBusSel(null); }}
@@ -233,7 +242,9 @@ export default function App() {
         onOnibus={(v) => { setBusSel(v.key); mostrar(v, 15); }}
       />
 
-      {cartao && (
+      {personalizando && <Aparencia valor={visual} onMudar={setVisual} onFechar={() => setPersonalizando(false)} />}
+
+      {cartao && !personalizando && (
         <CartaoOnibus v={cartao} serverNow={serverNow} noFeed={!atualSel} linhaAberta={linhaSel === chaveLinha(cartao)}
           onFechar={fechar}
           onLinha={() => { setBusca(""); setLinhaSel(chaveLinha(cartao)); if (movel) setNivel("meio"); else setRecolhido(false); setBusSel(null); enquadrar(doTipo.filter((v) => chaveLinha(v) === chaveLinha(cartao))); }} />

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Search, X, ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, BusFront } from "lucide-react";
 import Marca from "./Marca";
+import { useArraste } from "../hooks/useArraste";
 
 const ROTULOS = { carregando: "Carregando", vivo: "Ao vivo", parcial: "Parcial", atrasado: "Desatualizado", offline: "Sem conexão" };
 export const PICO = 176; // altura da folha recolhida no celular (px)
@@ -15,27 +16,27 @@ export default function Painel({
   busca, setBusca, onEnter, tipo, setTipo, contagem, linhas, linha, onLinha, onVoltar, onOnibus,
 }) {
   const [arraste, setArraste] = useState(null);
-  const gesto = useRef(null);
+  const folha = useRef(null);
 
-  const iniciar = (e) => {
-    if (!movel || e.target.closest("button, input")) return;
-    gesto.current = { y: e.clientY, h: e.currentTarget.parentElement.offsetHeight };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-  const arrastar = (e) => {
-    const g = gesto.current;
-    if (g) setArraste(Math.max(PICO, Math.min(alturaDaFolha("cheio"), g.h + g.y - e.clientY)));
-  };
-  const soltar = () => {
-    const g = gesto.current;
-    gesto.current = null;
-    if (!g) return;
-    if (arraste != null) {
-      const [melhor] = ["pico", "meio", "cheio"].sort((a, b) => Math.abs(alturaDaFolha(a) - arraste) - Math.abs(alturaDaFolha(b) - arraste));
-      setNivel(melhor);
-    }
-    setArraste(null);
-  };
+  // Arrasta por qualquer parte. Na lista, só quando ela está no topo (senão é rolagem).
+  useArraste(folha, {
+    ativo: movel,
+    aceita: (dy, alvo) => {
+      const lista = alvo.closest(".rolagem");
+      if (!lista) return true;
+      return dy > 0 ? lista.scrollTop <= 0 : nivel !== "cheio";
+    },
+    aoMover: (dy, altura) => setArraste(Math.max(PICO, Math.min(alturaDaFolha("cheio"), altura - dy))),
+    aoSoltar: (dy, v, altura) => {
+      const niveis = ["pico", "meio", "cheio"], h = altura - dy;
+      let destino = [...niveis].sort((a, b) => Math.abs(alturaDaFolha(a) - h) - Math.abs(alturaDaFolha(b) - h))[0];
+      // Um puxão rápido leva ao próximo nível, mesmo que o dedo tenha andado pouco.
+      if (v > 0.5) destino = [...niveis].reverse().find((n) => alturaDaFolha(n) < h - 1) || "pico";
+      else if (v < -0.5) destino = niveis.find((n) => alturaDaFolha(n) > h + 1) || "cheio";
+      setNivel(destino);
+      setArraste(null);
+    },
+  });
 
   const indice = ["todos", "SPPO", "BRT"].indexOf(tipo);
 
@@ -48,9 +49,9 @@ export default function Painel({
   }
 
   return (
-    <aside className={`painel vidro ${oculto ? "oculto" : ""} ${arraste != null ? "arrastando" : ""}`}
+    <aside ref={folha} className={`painel vidro ${oculto ? "oculto" : ""} ${arraste != null ? "arrastando" : ""}`}
       style={movel ? { height: arraste ?? alturaDaFolha(nivel) } : undefined}>
-      <header className="cabecalho" onPointerDown={iniciar} onPointerMove={arrastar} onPointerUp={soltar} onPointerCancel={soltar}>
+      <header className="cabecalho">
         {movel && (
           <button className="puxador" aria-label={nivel === "pico" ? "Abrir lista de linhas" : "Recolher lista"}
             onClick={() => setNivel(nivel === "pico" ? "meio" : "pico")}><i /></button>
