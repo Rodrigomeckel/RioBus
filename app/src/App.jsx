@@ -167,21 +167,25 @@ export default function App() {
     if (t !== "todos" && cartao && cartao.source !== t) setBusSel(null);
   };
 
-  // Depois que a pessoa começa a usar, a localização automática não move mais o mapa.
-  const centralizar = useRef(true);
-  useEffect(() => { if (termo || linhaSel) centralizar.current = false; }, [termo, linhaSel]);
-  const localizar = useCallback(() => {
+  // O mapa acompanha a pessoa até ela mexer no mapa, pesquisar ou escolher algo.
+  const seguir = useRef(true);
+  const posicao = useRef(null);
+  useEffect(() => { if (termo || linhaSel || busSel) seguir.current = false; }, [termo, linhaSel, busSel]);
+
+  // Localização contínua: o navegador pede a permissão uma vez e depois vai avisando cada mudança.
+  const rastrear = useCallback(() => {
     if (!map) return;
-    setLocalizando(true);
-    map.locate({ enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+    map.stopLocate();
+    map.locate({ watch: true, enableHighAccuracy: true, timeout: 20000, maximumAge: 2000 });
   }, [map]);
 
   useEffect(() => {
     if (!map) return;
-    let ponto;
+    let ponto, negado = false;
     const achou = (e) => {
-      ponto?.remove();
-      ponto = L.marker(e.latlng, {
+      posicao.current = e.latlng;
+      if (ponto) ponto.setLatLng(e.latlng);
+      else ponto = L.marker(e.latlng, {
         interactive: false, keyboard: false,
         icon: L.divIcon({ className: "eu", iconSize: [22, 22] }),
       }).addTo(map);
@@ -191,26 +195,42 @@ export default function App() {
         return;
       }
       setErroLocal("");
-      if (centralizar.current) map.setView(e.latlng, 15);
-      centralizar.current = false;
+      // Na primeira vez aproxima; depois só acompanha, sem mudar o zoom escolhido.
+      if (seguir.current) map.setView(e.latlng, map.getZoom() < 14 ? 15 : map.getZoom());
     };
-    const falhou = () => { setErroLocal("Não foi possível obter sua localização. Verifique a permissão do navegador."); setLocalizando(false); };
+    const falhou = (e) => {
+      setLocalizando(false);
+      if (e.code === 1) { negado = true; map.stopLocate(); }
+      // Uma falha passageira de sinal não apaga a posição que já temos.
+      if (negado || !posicao.current) setErroLocal("Não foi possível obter sua localização. Verifique a permissão do navegador.");
+    };
+    const interagiu = () => { seguir.current = false; };
+    // Ao voltar para o app, o celular pode ter parado o GPS: liga de novo.
+    const voltou = () => { if (!document.hidden && !negado) rastrear(); };
+    const area = map.getContainer();
     map.on("locationfound", achou).on("locationerror", falhou);
-    return () => { map.off("locationfound", achou).off("locationerror", falhou); ponto?.remove(); };
-  }, [map]);
-
-  // Ao abrir, já vai para onde a pessoa está.
-  useEffect(() => {
-    if (!map) return;
-    localizar();
-    const interagiu = () => { centralizar.current = false; };
-    map.getContainer().addEventListener("pointerdown", interagiu);
-    map.getContainer().addEventListener("wheel", interagiu);
+    area.addEventListener("pointerdown", interagiu);
+    area.addEventListener("wheel", interagiu);
+    document.addEventListener("visibilitychange", voltou);
+    setLocalizando(true);
+    rastrear();
     return () => {
-      map.getContainer().removeEventListener("pointerdown", interagiu);
-      map.getContainer().removeEventListener("wheel", interagiu);
+      map.stopLocate();
+      map.off("locationfound", achou).off("locationerror", falhou);
+      area.removeEventListener("pointerdown", interagiu);
+      area.removeEventListener("wheel", interagiu);
+      document.removeEventListener("visibilitychange", voltou);
+      ponto?.remove();
     };
-  }, [map, localizar]);
+  }, [map, rastrear]);
+
+  // Botão "minha localização": volta para a pessoa e passa a acompanhar de novo.
+  const localizar = () => {
+    seguir.current = true;
+    if (posicao.current && AREA_RIO.contains(posicao.current)) map.setView(posicao.current, Math.max(map.getZoom(), 15));
+    else setLocalizando(true);
+    rastrear();
+  };
 
   const aviso = erroLocal ||
     (status === "offline" ? (contagem.total ? "Sem conexão. Mostrando as últimas posições." : erro || "Fontes indisponíveis. Tentando novamente…")
@@ -233,7 +253,7 @@ export default function App() {
       <Controles verPontos={verPontos} setVerPontos={setVerPontos} onAtualizar={atualizar} atualizando={atualizando} claro={claro} setClaro={setClaro} tipo={tipo} setTipo={mudarTipo} verRotas={verRotas} setVerRotas={setVerRotas}
         map={map} localizando={localizando}
         onAparencia={() => { setBusSel(null); setPersonalizando((a) => !a); }}
-        onLocalizar={() => { centralizar.current = true; localizar(); }} />
+        onLocalizar={localizar} />
 
       <Painel
         movel={movel} oculto={movel && Boolean(cartao || personalizando)} nivel={nivel} setNivel={setNivel}
