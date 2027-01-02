@@ -4,7 +4,7 @@ import L from "leaflet";
 import { medir, prever, situarParadas } from "../map/previsao";
 import "./Pontos.css";
 
-const ZOOM_MINIMO = 11, ZOOM_PLACA = 14; // afastado, só bolinhas; de perto, plaquinhas
+const ZOOM_MINIMO = 15; // os pontos só aparecem com o mapa bem aproximado (nível de ruas)
 const placa = L.divIcon({
   className: "ponto-placa",
   html: '<svg viewBox="0 0 18 26" aria-hidden="true"><rect x="8" y="16" width="2" height="10" fill="#8a94a6"/><rect x="1" y="1" width="16" height="16" rx="4" fill="#1d4ed8" stroke="#fff" stroke-width="1.4"/><rect x="5" y="4.5" width="8" height="8" rx="1.6" fill="#fff"/><rect x="6.2" y="6" width="5.6" height="3" fill="#1d4ed8"/><rect x="5.8" y="12" width="1.8" height="1.8" fill="#fff"/><rect x="10.4" y="12" width="1.8" height="1.8" fill="#fff"/></svg>',
@@ -40,7 +40,6 @@ export default function PontosLayer({ ids, onibus, agora }) {
     if (!dados || !ids) return;
     const pane = map.getPane("pontos") || map.createPane("pontos");
     pane.style.zIndex = 450; // acima dos trajetos, abaixo dos ônibus
-    const renderer = L.svg({ pane: "pontos", padding: 0.4 });
     const grupo = L.layerGroup().addTo(map);
     const rotas = ids.split(",");
     const indices = new Set(rotas.flatMap((id) => (dados.rotas[id] || []).flatMap((g) => g.p)));
@@ -86,15 +85,12 @@ export default function PontosLayer({ ids, onibus, agora }) {
 
     const desenhar = () => {
       grupo.clearLayers();
-      const zoom = map.getZoom();
-      if (zoom < ZOOM_MINIMO) return;
+      if (map.getZoom() < ZOOM_MINIMO) return;
       const area = map.getBounds().pad(0.2); // só o que está na tela
       for (const i of indices) {
         const [lat, lon, nome] = dados.pontos[i];
         if (!area.contains([lat, lon])) continue;
-        const marca = zoom >= ZOOM_PLACA
-          ? L.marker([lat, lon], { icon: placa, pane: "pontos", title: nome, alt: nome })
-          : L.circleMarker([lat, lon], { renderer, radius: 3.5, color: "#fff", weight: 1.5, fillColor: "#1d4ed8", fillOpacity: 1, bubblingMouseEvents: false });
+        const marca = L.marker([lat, lon], { icon: placa, pane: "pontos", title: nome, alt: nome });
         marca.bindPopup(() => balao(i), { className: "ponto-nome", closeButton: false, autoPanPaddingTopLeft: [20, 60], autoPanPaddingBottomRight: [70, 20], minWidth: 190 }).addTo(grupo);
       }
     };
@@ -108,7 +104,6 @@ export default function PontosLayer({ ids, onibus, agora }) {
     return () => {
       map.off("popupopen", abriu).off("popupclose", fechou).off("moveend", mover);
       grupo.remove();
-      renderer.remove();
       atualizarAberto.current = () => {};
     };
   }, [map, dados, ids]);
