@@ -3,10 +3,6 @@ import { useHorarios } from "./Horarios";
 import { encerrados, normalizar } from "../map/ultimo";
 import "./AvisoUltimo.css";
 
-const CHAVE = "riobus-linhas"; // últimas linhas que a pessoa acompanhou, neste aparelho
-const ler = () => {
-  try { const v = JSON.parse(localStorage.getItem(CHAVE)); return Array.isArray(v) ? v.slice(0, 3) : []; } catch { return []; }
-};
 const hora = (m) => {
   const x = ((m % 1440) + 1440) % 1440;
   return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`;
@@ -18,28 +14,26 @@ const quando = (x) => {
 };
 
 // routeId: linha aberta no painel; busca: texto pesquisado.
+// O aviso só fala da linha que a pessoa está vendo agora; nada fica guardado.
 export default function AvisoUltimo({ routeId, busca }) {
-  const [linhas, setLinhas] = useState(ler);
-  const [fechados, setFechados] = useState(() => new Set());
+  const [numero, setNumero] = useState(null);
+  const [fechado, setFechado] = useState(false);
   const [agora, setAgora] = useState(() => new Date());
-  const dados = useHorarios(Boolean(linhas.length || routeId || busca));
+  const dados = useHorarios(Boolean(routeId || busca));
 
-  // Guarda a linha aberta ou pesquisada pelo número (espera a pessoa terminar de digitar).
+  // Descobre a linha aberta ou pesquisada pelo número exato (espera a pessoa terminar de digitar).
   useEffect(() => {
-    if (!dados) return;
+    const achada = dados?.linhas[routeId]?.n ||
+      (dados && busca && Object.values(dados.linhas).find((l) => normalizar(l.n) === normalizar(busca))?.n) || null;
     const t = setTimeout(() => {
-      const numero = dados.linhas[routeId]?.n ||
-        (busca && Object.values(dados.linhas).find((l) => normalizar(l.n) === normalizar(busca))?.n);
-      if (!numero) return;
-      setLinhas((atual) => {
-        if (atual[0] === numero) return atual;
-        const novas = [numero, ...atual.filter((n) => n !== numero)].slice(0, 3);
-        try { localStorage.setItem(CHAVE, JSON.stringify(novas)); } catch { /* sem armazenamento */ }
-        return novas;
-      });
-    }, routeId ? 0 : 1500);
+      setNumero(achada);
+      setAgora(new Date());
+    }, routeId || !achada ? 0 : 1200);
     return () => clearTimeout(t);
   }, [dados, routeId, busca]);
+
+  // Outra linha (ou pesquisa limpa): o aviso pode aparecer de novo.
+  useEffect(() => { setFechado(false); }, [numero]);
 
   // Confere o relógio com o app aberto e quando ele volta do segundo plano.
   useEffect(() => {
@@ -49,11 +43,10 @@ export default function AvisoUltimo({ routeId, busca }) {
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", ver); };
   }, []);
 
-  if (!dados) return null;
-  const chave = (x) => `${x.numero}|${x.de}|${x.quandoSaiu}`;
-  const avisos = linhas.flatMap((n) => encerrados(dados, n, agora)).filter((x) => !fechados.has(chave(x)));
+  if (!dados || !numero || fechado) return null;
+  const avisos = encerrados(dados, numero, agora);
   if (!avisos.length) return null;
-  const fechar = () => setFechados((atual) => new Set([...atual, ...avisos.map(chave)]));
+  const fechar = () => setFechado(true);
 
   return (
     <div className="aviso-fundo" onClick={fechar}>
@@ -64,7 +57,7 @@ export default function AvisoUltimo({ routeId, busca }) {
         <h2 id="aviso-titulo">O último ônibus já saiu</h2>
         <div className="aviso-lista">
           {avisos.map((x) => (
-            <div className="aviso-item" key={chave(x)}>
+            <div className="aviso-item" key={x.de}>
               <div className="aviso-linha"><b>{x.numero}</b><span>{x.nome}</span></div>
               <p className="aviso-de">Saindo de {x.de}</p>
               <div className="aviso-horas">
