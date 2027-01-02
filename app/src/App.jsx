@@ -12,6 +12,7 @@ import Painel, { alturaDaFolha } from "./components/Painel";
 import Controles from "./components/Controles";
 import CartaoOnibus from "./components/CartaoOnibus";
 import Aparencia from "./components/Aparencia";
+import AvisoUltimo from "./components/AvisoUltimo";
 import { eClaro, lerAparencia, temaDoMapa } from "./map/aparencia";
 
 const semAcento = (s) => String(s).normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
@@ -265,6 +266,8 @@ export default function App() {
         linhas={linhas} linha={linha} onLinha={escolherLinha} onVoltar={() => { setLinhaSel(null); setBusSel(null); }}
         onOnibus={(v) => { setBusSel(v.key); mostrar(v, 15); }}
       />
+
+      <AvisoUltimo routeId={linha?.onibus[0]?.route_id} busca={termo} />
 
       {personalizando && <Aparencia valor={visual} onMudar={setVisual} onFechar={() => setPersonalizando(false)} />}
 
