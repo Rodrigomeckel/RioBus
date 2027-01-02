@@ -26,7 +26,7 @@ export function encerrados(dados, numero, agora) {
     const periodos = [];
     for (let n = -1; n <= 7; n++) {
       const dia = tipo(diaDe(agora, n), dados.feriados);
-      for (const d of quadros) for (const [a, b] of d[dia] || []) periodos.push([n * DIA + a, n * DIA + b]);
+      for (const d of quadros) for (const [a, b] of d[dia] || []) periodos.push([n * DIA + a, n * DIA + (b < a ? b + DIA : b)]); // b < a: passa da meia-noite
     }
     if (periodos.some(([a, b]) => a <= t && t <= b)) continue; // ainda dentro do período de saídas
     const ultima = Math.max(...periodos.map((p) => p[1]).filter((b) => b < t));

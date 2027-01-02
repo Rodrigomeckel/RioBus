@@ -30,6 +30,13 @@ function Periodos({ p }) {
   if (p.length === 1 && p[0][1] === 1440) return <p className="h-grande">24 horas</p>;
   if (p.length === 1) {
     const [primeira, ultima] = p[0];
+    if (ultima < primeira && primeira >= 18 * 60) return ( // começa à noite e vira a madrugada
+      <>
+        <p className="h-rotulo">Linha noturna · saídas a noite toda</p>
+        <p className="h-grande">{hora(primeira)} às {hora(ultima)}</p>
+        <p className="h-detalhe">A primeira sai às <b>{hora(primeira)}</b> e a última às <b>{hora(ultima)}</b> da madrugada</p>
+      </>
+    );
     return (
       <>
         <p className="h-rotulo">Última saída</p>
